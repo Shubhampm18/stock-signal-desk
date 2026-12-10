@@ -73,7 +73,6 @@ def fetch_prices(symbol: str) -> EvidenceDoc:
     bar_date = published_at.date().isoformat()
 
     retrieved_at = utc_now()
-    retrieved_at_compact = retrieved_at.strftime("%Y%m%dT%H%M%S%fZ")
 
     passages: list[str] = [
         f"{yahoo_symbol}: {len(bars)} daily bars from "
@@ -90,7 +89,7 @@ def fetch_prices(symbol: str) -> EvidenceDoc:
 
     logger.info("Fetched %s prices for %s", len(bars), yahoo_symbol)
     return EvidenceDoc(
-        id=f"price:{ticker_symbol}:{bar_date}:{retrieved_at_compact}",
+        id=f"price:{ticker_symbol}",
         kind="price",
         symbol=ticker_symbol,
         source_name="Yahoo Finance via yfinance (delayed, daily bars)",

@@ -134,7 +134,12 @@ def make_screening_llm() -> Any:
         api_key=api_key,
         model=model,
         temperature=0,
+        timeout=60,
+        max_retries=1,
+        max_tokens=2000,
+        extra_body={"chat_template_kwargs": {"thinking": False}},
     )
+
 
 
 def _parse_screening_json(text: str) -> ScreeningResult | None:

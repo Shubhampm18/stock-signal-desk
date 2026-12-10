@@ -66,13 +66,6 @@ def _parse_json_text(text: str) -> dict[str, Any] | None:
 def _normalize_payload(result: Any) -> dict[str, Any] | None:
     if isinstance(result, dict):
         return result
-    if hasattr(result, "model_dump"):
-        try:
-            dumped = result.model_dump()
-        except Exception as exc:
-            logger.warning("Could not dump judge LLM result: %s", exc)
-            return None
-        return dumped if isinstance(dumped, dict) else None
     if isinstance(result, str):
         return _parse_json_text(result)
 
@@ -86,7 +79,17 @@ def _normalize_payload(result: Any) -> dict[str, Any] | None:
                 parts.append(part)
             elif isinstance(part, dict) and isinstance(part.get("text"), str):
                 parts.append(str(part["text"]))
-        return _parse_json_text("".join(parts)) if parts else None
+        joined = "".join(parts)
+        if joined:
+            return _parse_json_text(joined)
+
+    if hasattr(result, "model_dump"):
+        try:
+            dumped = result.model_dump()
+        except Exception as exc:
+            logger.warning("Could not dump judge LLM result: %s", exc)
+            return None
+        return dumped if isinstance(dumped, dict) else None
     return None
 
 
@@ -177,7 +180,7 @@ def _build_prompt(symbol: str, views: Sequence[DebateView]) -> str:
     schema = json.dumps(
         {
             "direction": "up|down|no_call",
-            "probability": 0.0,
+            "probability": 0.7,
             "rationale": "...",
             "weakest_rejected_argument": "...",
             "what_would_change_my_mind": ["..."],

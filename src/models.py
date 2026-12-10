@@ -6,6 +6,7 @@ Education and paper trading only. Not investment advice.
 from __future__ import annotations
 
 import hashlib
+import unicodedata
 import uuid
 from datetime import datetime, timezone
 from typing import Literal, Protocol
@@ -133,11 +134,31 @@ class EvidenceStoreProtocol(Protocol):
         ...
 
 
+_QUOTE_MAP = {
+    "\u2018": "'", "\u2019": "'",          # curly single quotes
+    "\u201c": '"', "\u201d": '"',          # curly double quotes
+    "\u2013": "-", "\u2014": "-",          # en/em dashes
+    "\u00a0": " ",                          # non-breaking space
+}
+
+
+def normalize_for_match(text: str) -> str:
+    """Unicode/whitespace-insensitive form for verbatim-ish matching."""
+    text = unicodedata.normalize("NFC", text)
+    for src, dst in _QUOTE_MAP.items():
+        text = text.replace(src, dst)
+    return " ".join(text.split()).lower()
+
+
 def passage_in_doc(doc: EvidenceDoc, passage: str) -> bool:
-    """True iff `passage` appears verbatim inside one of the doc's passages."""
+    """True iff `passage` matches one passage or adjacent passages joined, ignoring case/whitespace/quote style."""
     if not passage:
         return False
-    return any(passage in text for text in doc.passages)
+    needle = normalize_for_match(passage)
+    if not needle:
+        return False
+    haystack = normalize_for_match("\n".join(doc.passages))
+    return needle in haystack
 
 
 def validate_citations(forecast: Forecast, store: EvidenceStoreProtocol) -> None:
