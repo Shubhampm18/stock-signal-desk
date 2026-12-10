@@ -17,7 +17,8 @@ import streamlit as st
 from src.graph import run_debate
 from src.ingest.screen import add_user_item, make_screening_llm
 from src.models import normalize_symbol
-from src.risk import PortfolioState, stress_test
+from src.paper_book import PaperBook, apply_signal, book_from_rows, to_state
+from src.risk import PortfolioState, RiskConfig, stress_test
 from src.store import EvidenceStore
 
 st.set_page_config(page_title="Stock Signal Desk", page_icon="📈", layout="wide")
@@ -211,6 +212,102 @@ with tab_risk:
         for r in stress_test(state)
     ]
     st.dataframe(pd.DataFrame(stress_rows), use_container_width=True)
+
+    st.divider()
+    st.subheader("Apply to paper portfolio (session only)")
+    st.caption(
+        "Resets when the browser session ends. Uses the debate forecast for the sidebar symbol. "
+        "Paper trading only, not advice."
+    )
+    if "paper_book" not in st.session_state:
+        st.session_state["paper_book"] = book_from_rows(cash, edited.to_dict("records"))
+    if st.button("Reset book from editor"):
+        st.session_state["paper_book"] = book_from_rows(cash, edited.to_dict("records"))
+    book = st.session_state["paper_book"]
+
+    forecast = record.forecast if record is not None else None
+    col_p, col_s = st.columns(2)
+    price = col_p.number_input(
+        "Price (INR)",
+        min_value=0.0,
+        step=0.05,
+        value=float(book.last_price.get(symbol, 0.0)),
+        key=f"apply_price:{symbol}",
+    )
+    sector = col_s.text_input(
+        "Sector",
+        value=book.sector.get(symbol, "other"),
+        key=f"apply_sector:{symbol}",
+    )
+    if forecast is None:
+        st.info("No debate forecast for this symbol yet. Run the debate from the sidebar first.")
+    elif st.button("Apply to paper portfolio", type="primary"):
+        try:
+            decision = apply_signal(
+                book, forecast, symbol=symbol, price_inr=float(price), sector=sector
+            )
+        except Exception as exc:
+            st.error(f"Could not apply: {exc}")
+        else:
+            if decision.action in ("buy", "sell"):
+                st.success(decision.rationale)
+            else:
+                st.info(decision.rationale)
+
+    cfg = RiskConfig()
+    state_book = to_state(book)
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Book equity (INR)", f"₹{state_book.total_inr:,.2f}")
+    m2.metric("Cash (INR)", f"₹{book.cash_inr:,.2f}")
+    m3.metric("Drawdown from peak", f"{state_book.drawdown_pct:.1%}")
+    m4.metric("Peak equity (INR)", f"₹{book.peak_equity_inr:,.2f}")
+
+    book_caps: list[dict] = []
+    for sym, n in sorted(book.shares.items()):
+        pct = state_book.position_pct(sym)
+        book_caps.append(
+            {
+                "position": sym,
+                "value_inr": round(n * book.last_price.get(sym, 0.0), 2),
+                "pct": f"{pct:.1%}",
+                "flag": "OVER position cap" if pct > cfg.max_position_pct else "ok",
+            }
+        )
+    for label, value in sorted(state_book.sector_inr.items()):
+        pct = state_book.sector_pct(label)
+        book_caps.append(
+            {
+                "position": f"sector: {label}",
+                "value_inr": round(value, 2),
+                "pct": f"{pct:.1%}",
+                "flag": "OVER sector cap" if pct > cfg.max_sector_pct else "ok",
+            }
+        )
+    st.caption("Book caps and stress tests")
+    if book_caps:
+        st.dataframe(pd.DataFrame(book_caps), use_container_width=True)
+    book_stress = [
+        {
+            "scenario": r.scenario,
+            "pnl_inr": round(r.pnl_inr, 2),
+            "drawdown": f"{r.drawdown_pct:.1%}",
+        }
+        for r in stress_test(state_book)
+    ]
+    st.dataframe(pd.DataFrame(book_stress), use_container_width=True)
+
+    st.subheader("Paper trade log (this session)")
+    if book.log:
+        log_df = pd.DataFrame(book.log)
+        st.dataframe(log_df, use_container_width=True)
+        st.download_button(
+            "Download trade log (CSV)",
+            log_df.to_csv(index=False).encode("utf-8"),
+            file_name="paper_trades_session.csv",
+            mime="text/csv",
+        )
+    else:
+        st.caption("No decisions yet this session.")
 
 with tab_about:
     st.subheader("About Stock Signal Desk")

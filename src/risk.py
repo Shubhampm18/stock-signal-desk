@@ -139,7 +139,7 @@ def evaluate_trade(
                 current_pct,
                 "No trade: bearish forecast but no position to sell (no shorting).",
             )
-        shares = int(held_value // price_inr)
+        shares = int(round(held_value / price_inr, 6))
         if shares <= 0:
             return _unchanged(symbol, portfolio, current_pct, "Hold: position is below one share.")
         trade_value = shares * price_inr
