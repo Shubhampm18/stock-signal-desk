@@ -47,11 +47,11 @@ The two design decisions I'd defend in a Q&A:
 
 - Market data: [yfinance](https://pypi.org/project/yfinance/) — NSE tickers (`.NS` suffix)
 - News: public RSS feeds of Indian business news outlets
-- LLM: [NVIDIA NIM](https://build.nvidia.com/) — GLM / DeepSeek models
+- LLM: [NVIDIA NIM](https://build.nvidia.com/) — `nvidia/nemotron-3.5-lightning-30b-a3b` via `NIM_MODEL`
 
 ## Stack
 
-Python with plain-function agent orchestration, Pydantic models, SQLite evidence store, NVIDIA NIM via an OpenAI-compatible LangChain client, yfinance/RSS ingestion, Streamlit UI (in progress), uv packaging.
+Python with plain-function agent orchestration, Pydantic models, SQLite evidence store, NVIDIA NIM via an OpenAI-compatible LangChain client, yfinance/RSS ingestion, Streamlit UI, uv packaging.
 
 ## AI coding assistant disclosure
 
@@ -64,7 +64,9 @@ You'll need [uv](https://docs.astral.sh/uv/) and Python 3.12+. Set `NVIDIA_API_K
 
 ```bash
 uv sync
+uv run pytest -q
 uv run python -m src.graph RELIANCE
+uv run streamlit run app/app.py
 ```
 
 Offline/degraded demo without an LLM (quant still runs, debate forces `no_call`, and the run record persists):
@@ -79,7 +81,7 @@ uv run python -m src.graph RELIANCE --offline
 - [x] Feed ingestion + manipulation screening
 - [x] Debate agents + judge (cited, probabilistic forecasts)
 - [ ] Risk-managed paper portfolio
-- [ ] Streamlit UI with live feed (judges can add an item and re-run)
+- [x] Streamlit UI with live feed (judges can add an item and re-run)
 
 Built in two days during the hackathon, so treat the roadmap above as
 honest rather than aspirational.
