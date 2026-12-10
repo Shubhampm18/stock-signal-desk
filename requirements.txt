@@ -1,0 +1,10 @@
+streamlit
+yfinance
+feedparser
+requests
+langchain
+langchain-openai
+langchain-nvidia-ai-endpoints
+langgraph
+pydantic
+python-dotenv
