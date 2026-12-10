@@ -2,3 +2,6 @@
 __pycache__/
 .env
 *.pyc
+data/signal.db
+.pytest_cache/
+
