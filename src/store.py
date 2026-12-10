@@ -1,4 +1,4 @@
-"""SQLite evidence store (stdlib sqlite3 only). Quarantined docs are stored too."""
+"""SQLite store for evidence, screening results, and debate runs."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import logging
 import sqlite3
 from pathlib import Path
 
-from src.models import EvidenceDoc, ScreeningResult, normalize_symbol
+from src.models import EvidenceDoc, RunRecord, ScreeningResult, normalize_symbol
 
 logger = logging.getLogger(__name__)
 
@@ -40,6 +40,19 @@ class EvidenceStore:
                 )
                 conn.execute(
                     "CREATE INDEX IF NOT EXISTS idx_evidence_symbol ON evidence(symbol)"
+                )
+                conn.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS runs (
+                        run_id TEXT PRIMARY KEY,
+                        symbol TEXT NOT NULL,
+                        started_at TEXT NOT NULL,
+                        record_json TEXT NOT NULL
+                    )
+                    """
+                )
+                conn.execute(
+                    "CREATE INDEX IF NOT EXISTS idx_runs_symbol ON runs(symbol)"
                 )
         finally:
             conn.close()
@@ -119,5 +132,77 @@ class EvidenceStore:
                 for row in rows
                 if include_quarantined or row["status"] != "quarantined"
             ]
+        finally:
+            conn.close()
+
+    def screened_items_for_symbol(
+        self, symbol: str, include_quarantined: bool = False
+    ) -> list[tuple[EvidenceDoc, ScreeningResult]]:
+        """Evidence docs paired with their screening result for one symbol."""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT doc_json, screening_json FROM evidence
+                WHERE symbol = ? ORDER BY rowid
+                """,
+                (normalize_symbol(symbol),),
+            ).fetchall()
+        finally:
+            conn.close()
+
+        items: list[tuple[EvidenceDoc, ScreeningResult]] = []
+        for row in rows:
+            if row["screening_json"] is None:
+                continue
+            screening = ScreeningResult.model_validate_json(row["screening_json"])
+            if screening.status == "quarantined" and not include_quarantined:
+                continue
+            doc = EvidenceDoc.model_validate_json(row["doc_json"])
+            items.append((doc, screening))
+        return items
+
+    def save_run(self, record: RunRecord) -> None:
+        conn = self._connect()
+        try:
+            with conn:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO runs
+                        (run_id, symbol, started_at, record_json)
+                    VALUES (?, ?, ?, ?)
+                    """,
+                    (
+                        record.run_id,
+                        normalize_symbol(record.symbol),
+                        record.started_at.isoformat(),
+                        record.model_dump_json(),
+                    ),
+                )
+        finally:
+            conn.close()
+        logger.info("Stored run %s for %s", record.run_id, record.symbol)
+
+    def get_run(self, run_id: str) -> RunRecord | None:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                "SELECT record_json FROM runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            return RunRecord.model_validate_json(row["record_json"]) if row else None
+        finally:
+            conn.close()
+
+    def latest_run(self, symbol: str) -> RunRecord | None:
+        conn = self._connect()
+        try:
+            row = conn.execute(
+                """
+                SELECT record_json FROM runs
+                WHERE symbol = ? ORDER BY started_at DESC, rowid DESC LIMIT 1
+                """,
+                (normalize_symbol(symbol),),
+            ).fetchone()
+            return RunRecord.model_validate_json(row["record_json"]) if row else None
         finally:
             conn.close()

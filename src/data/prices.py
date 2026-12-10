@@ -1,9 +1,14 @@
-"""Price ingestion via yfinance. Returns EvidenceDoc only; caller stores it."""
+"""Fetch daily equity prices from Yahoo Finance via yfinance.
+
+`fetch_prices` returns an EvidenceDoc for storage and citation, while
+`fetch_price_bars` returns structured PriceBar rows for computation.
+"""
 
 from __future__ import annotations
 
 import logging
 import math
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
 
@@ -12,6 +17,16 @@ import yfinance as yf
 from src.models import EvidenceDoc, normalize_symbol, utc_now
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class PriceBar:
+    date: datetime
+    open: float
+    high: float
+    low: float
+    close: float
+    volume: int = 0
 
 
 def _to_datetime(value: Any) -> datetime:
@@ -32,6 +47,14 @@ def _safe_volume(value: Any) -> int:
     if math.isnan(volume) or math.isinf(volume):
         return 0
     return int(volume)
+
+
+def _safe_float(value: Any, default: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    return number if math.isfinite(number) else default
 
 
 def fetch_prices(symbol: str) -> EvidenceDoc:
@@ -77,3 +100,45 @@ def fetch_prices(symbol: str) -> EvidenceDoc:
         passages=passages,
         ingested_at=retrieved_at,
     )
+
+
+def fetch_price_bars(symbol: str, period: str = "60d") -> list[PriceBar]:
+    """Structured daily bars for one symbol or benchmark.
+
+    Benchmark tickers such as ^NSEI are passed through unchanged; equity
+    tickers get the .NS suffix. Bars with a missing/non-positive close are
+    skipped. The result is sorted ascending by date.
+    """
+    cleaned = symbol.strip().upper()
+    if not cleaned:
+        raise ValueError("symbol is required")
+
+    yahoo_symbol = cleaned if cleaned.startswith("^") else f"{normalize_symbol(cleaned)}.NS"
+    bars = yf.Ticker(yahoo_symbol).history(period=period, interval="1d", auto_adjust=False)
+    if bars is None or bars.empty:
+        raise ValueError(f"No price history returned for {yahoo_symbol}")
+
+    result: list[PriceBar] = []
+    for index, row in bars.iterrows():
+        close = _safe_float(row.get("Close"), float("nan"))
+        if not math.isfinite(close) or close <= 0:
+            continue
+        result.append(
+            PriceBar(
+                date=_to_datetime(index),
+                open=_safe_float(row.get("Open"), close),
+                high=_safe_float(row.get("High"), close),
+                low=_safe_float(row.get("Low"), close),
+                close=close,
+                volume=_safe_volume(row.get("Volume", 0)),
+            )
+        )
+
+    result.sort(key=lambda bar: bar.date)
+    logger.info("Fetched %s structured bars for %s", len(result), yahoo_symbol)
+    return result
+
+
+def fetch_benchmark_bars(period: str = "60d") -> list[PriceBar]:
+    """Structured daily bars for the ^NSEI benchmark."""
+    return fetch_price_bars("^NSEI", period=period)

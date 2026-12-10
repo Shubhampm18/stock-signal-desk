@@ -51,8 +51,7 @@ The two design decisions I'd defend in a Q&A:
 
 ## Stack
 
-Python, LangGraph for the agent orchestration, FastAPI for the feed/ingest
-API, Streamlit for the UI, uv for packaging.
+Python with plain-function agent orchestration, Pydantic models, SQLite evidence store, NVIDIA NIM via an OpenAI-compatible LangChain client, yfinance/RSS ingestion, Streamlit UI (in progress), uv packaging.
 
 ## AI coding assistant disclosure
 
@@ -61,19 +60,24 @@ under my direction. Architecture, design decisions, and code review are mine.
 
 ## Running it
 
-You'll need [uv](https://docs.astral.sh/uv/) and Python 3.12+. Set
-`NVIDIA_API_KEY` in your environment (or in a `.env` file), then:
+You'll need [uv](https://docs.astral.sh/uv/) and Python 3.12+. Set `NVIDIA_API_KEY` and `NIM_MODEL` in your environment (or in a `.env` file), then:
 
 ```bash
 uv sync
-uv run python src/main.py
+uv run python -m src.graph RELIANCE
+```
+
+Offline/degraded demo without an LLM (quant still runs, debate forces `no_call`, and the run record persists):
+
+```bash
+uv run python -m src.graph RELIANCE --offline
 ```
 
 ## Status
 
 - [x] Project setup and architecture
-- [ ] Feed ingestion + manipulation screening
-- [ ] Debate agents + judge (cited, probabilistic forecasts)
+- [x] Feed ingestion + manipulation screening
+- [x] Debate agents + judge (cited, probabilistic forecasts)
 - [ ] Risk-managed paper portfolio
 - [ ] Streamlit UI with live feed (judges can add an item and re-run)
 
