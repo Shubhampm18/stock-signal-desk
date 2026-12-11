@@ -7,15 +7,17 @@ never show where a claim came from, and get quietly steered by planted
 rumours. This repo is my attempt at the alternative: a research desk that
 is right, sourced, and hard to fool.
 
+Demo video: https://drive.google.com/file/d/1h8voOjpeKi7RGbX47NedCcrvpNSR-Q4B/view?usp=sharing
+
 ## What it does
 
 An autonomous multi-agent pipeline that researches Indian equities on live
 market data:
 
-1. **Ingest** — pulls prices, filings, and news into an evidence store. Every
-   item is screened on arrival for rumour patterns, coordinated hype, and
-   prompt injection. Screened-out items are quarantined, not silently dropped,
-   so the system can show *why* it ignored something.
+1. **Ingest** — pulls prices and news into an evidence store. Every item is
+   screened on arrival for rumour patterns, coordinated hype, and prompt
+   injection. Screened-out items are quarantined, not silently dropped, so
+   the system can show *why* it ignored something.
 2. **Debate** — bull, bear, and quant agents argue over the evidence. A judge
    agent weighs the arguments and settles the thesis.
 3. **Forecast** — the judge commits to a direction *with a probability and a
@@ -80,7 +82,7 @@ uv run python -m src.graph RELIANCE --offline
 - [x] Project setup and architecture
 - [x] Feed ingestion + manipulation screening
 - [x] Debate agents + judge (cited, probabilistic forecasts)
-- [ ] Risk-managed paper portfolio
+- [x] Risk-managed paper portfolio
 - [x] Streamlit UI with live feed (judges can add an item and re-run)
 
 Built in two days during the hackathon, so treat the roadmap above as
